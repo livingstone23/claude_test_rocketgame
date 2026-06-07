@@ -1,0 +1,14 @@
+# Dependencias de Node (por si en el futuro decides instalar herramientas)
+node_modules/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+
+# Historial y caché de Claude Code (¡Importante para que no se suba a GitHub!)
+.claude/
+.claude.json
+
+# Archivos de entorno (por si luego usas claves de API)
+.env
+.env.local
