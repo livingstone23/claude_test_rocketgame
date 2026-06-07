@@ -132,6 +132,7 @@ class Ship {
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
+    this.spreadTimer   = 0;
     this.dead          = false;
   }
 
@@ -165,6 +166,14 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (this.spreadTimer > 0) {
+      const s = Math.PI / 12;
+      return [
+        new Bullet(ox, oy, this.angle - s),
+        new Bullet(ox, oy, this.angle),
+        new Bullet(ox, oy, this.angle + s),
+      ];
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -235,11 +244,51 @@ class Particle {
   }
 }
 
+// ── PowerUp (spread shot) ─────────────────────────────────────────────────────
+class PowerUp {
+  constructor() {
+    const SAFE_DIST = 130;
+    do {
+      this.x = rand(0, W);
+      this.y = rand(0, H);
+    } while (Math.hypot(this.x - W / 2, this.y - H / 2) < SAFE_DIST);
+    this.radius = 14;
+    this.rot    = 0;
+    this.dead   = false;
+  }
+
+  update(dt) {
+    this.rot += dt * 1.2;
+  }
+
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+    const s = Math.PI / 8;
+    ctx.strokeStyle = '#fa0';
+    ctx.lineWidth   = 1.5;
+    for (let i = -1; i <= 1; i++) {
+      const a = i * s;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,170,0,0.45)';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 // ── Estado del juego ──────────────────────────────────────────────────────────
 let ship, bullets, asteroids, particles;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let powerup, powerupUsed;
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -262,6 +311,8 @@ function initGame() {
   lives  = 3;
   level  = 1;
   state  = 'playing';
+  powerupUsed = false;
+  powerup     = new PowerUp();
   spawnAsteroids(4);
 }
 
@@ -270,6 +321,8 @@ function nextLevel() {
   bullets   = [];
   particles = [];
   ship.reset();
+  powerupUsed = false;
+  powerup     = new PowerUp();
   spawnAsteroids(3 + level);
 }
 
@@ -310,6 +363,18 @@ function update(dt) {
   // Disparar
   if (pressed('Space')) {
     bullets.push(...ship.tryShoot());
+  }
+
+  if (ship.spreadTimer > 0) ship.spreadTimer = Math.max(0, ship.spreadTimer - dt);
+
+  // Power-up
+  if (powerup && !powerup.dead) {
+    powerup.update(dt);
+    if (dist(ship, powerup) < ship.radius + powerup.radius) {
+      powerup.dead      = true;
+      powerupUsed       = true;
+      ship.spreadTimer  = 15;
+    }
   }
 
   ship.update(dt);
@@ -378,6 +443,11 @@ function drawHUD() {
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
+  if (state === 'playing' && ship.spreadTimer > 0) {
+    ctx.fillStyle = '#fa0';
+    ctx.fillText(`SPREAD  ${Math.ceil(ship.spreadTimer)}s`, W / 2, 46);
+  }
+
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
@@ -400,6 +470,7 @@ function draw() {
   particles.forEach(p => p.draw());
   asteroids.forEach(a => a.draw());
   bullets.forEach(b => b.draw());
+  if (powerup && !powerup.dead) powerup.draw();
   ship.draw();
 
   drawHUD();
